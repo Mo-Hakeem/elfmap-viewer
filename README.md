@@ -1,29 +1,35 @@
 # ElfMap — ELF Binary Inspector
 
-A zero-dependency custom editor for VS Code that parses **ELF32** and **ELF64** firmware binaries (`.elf`, `.axf`) into a human-readable interactive view.
+A zero-dependency custom editor for VS Code that inspects **ELF32**, **ELF64** (little & big endian), and **Unix `.a` static archives** without requiring `readelf` or `objdump` on your `PATH`.
 
-## Features
+---
 
-- **ELF Header & Memory Summary** — architecture, endianness, entry point, file SHA-256, and computed **Flash** (`text + rodata + data`) and **RAM** (`data + bss`) totals.
-- **Sections** — all section headers with virtual address, file offset, size, flags (`W`, `A`, `X`), type, and visual size bars.
-- **Symbols** — searchable, sortable `.symtab` / `.dynsym` table with address, size, type (`FUNC`, `OBJECT`, etc.), binding (`GLOBAL`, `LOCAL`, `WEAK`), and section.
+## Key Features
+
+- **Target, Flash & RAM Summary** — displays architecture (`ARM`, `AArch64`, `RISC-V`, `x86`, `x86-64`, `MIPS`, `PowerPC`, `AVR`, `Xtensa`, `TI C2000`, `TI MSP430`, `TI PRU`, `Infineon TriCore`, `Renesas V850/RH850`, `SuperH`, `eBPF`), endianness, entry point, **`.ARM.attributes`** (CPU / FPU / float ABI), **`.note.gnu.build-id`**, File SHA-256, and computed **Flash** (`text + rodata + data`) and **RAM** (`data + bss`) totals.
+- **Compare Baseline (`Compare Baseline`)** — compare against a previous `.elf` / `.axf` / `.out` to see `+delta / -delta` bytes on Flash, RAM, and every section.
+- **Sections** — sortable table of all section headers (`Addr`, `Offset`, `Size`, `Flags`, `Type`) with visual share bars and a **Hide debug & empty** toggle.
+- **Symbols** — searchable, sortable `.symtab` / `.dynsym` table (`Address`, `Size`, `Type`, `Bind`, `Section`, `Name`).
 - **Program Headers** — `PT_LOAD` and other segments with `VAddr`, `PAddr`, `FileSz`, `MemSz`, and `R/W/X` flags.
 - **Strings** — printable ASCII strings extracted from allocatable sections with their target virtual address.
-- **Auto-reload** — automatically refreshes when the `.elf` file is rebuilt on disk.
+- **Static Archives (`.a`)** — lists all member `.o` files, sizes, and exported symbols.
+- **Export & Copy** — **Export CSV**, **Export JSON**, **Click-to-Copy** addresses/names, and automatic reload when rebuilt on disk.
 
-## Building from source
+---
 
-```sh
-npm install
-npm run compile
-```
+## Supported File Extensions
 
-Package an OPC-compliant `.vsix`:
+| Extension | Handling |
+|---|---|
+| `.elf`, `.axf` | Opens in **ElfMap** by default |
+| `.out`, `.o`, `.so`, `.a` | Available via **Open With... → ELF Inspector** |
 
-```powershell
-.\make_icon.ps1
-.\make_vsix.ps1
-```
+---
+
+## EmbeddedMap Suite
+
+Part of the **EmbeddedMap Pack** (`MohamedHakeem.embeddedmap-pack`):
+- **HexMap** (`hexmap-viewer`) · **LinkMap** (`linkmap-ld`) · **MemMap** (`ldmap-syntax`) · **ElfMap** (`elfmap-viewer`) · **LinMap** (`ldf-syntax-analyzer`) · **CanMap** (`canmap-dbc`) · **StackMap** (`stackmap-su`) · **SvdMap** (`svdmap-svd`)
 
 ## License
 
