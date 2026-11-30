@@ -60,6 +60,7 @@ export interface ElfStringItem {
 export interface ParsedElf {
   fileSize: number;
   sha256: string;
+  buildId?: string;
   header: ElfHeaderInfo;
   programHeaders: ProgramHeader[];
   sections: ElfSection[];
@@ -88,13 +89,20 @@ const E_MACHINE: Record<number, string> = {
   3: 'x86',
   8: 'MIPS',
   20: 'PowerPC',
+  36: 'Renesas V850 / RH850',
   40: 'ARM',
+  42: 'SuperH',
+  44: 'Infineon TriCore',
   50: 'IA-64',
   62: 'x86-64',
   83: 'AVR',
   94: 'Xtensa',
+  105: 'TI MSP430',
+  141: 'TI C2000',
+  144: 'TI PRU',
   183: 'AArch64',
   243: 'RISC-V',
+  247: 'eBPF',
 };
 
 const PT_TYPE: Record<number, string> = {
@@ -415,9 +423,22 @@ export function parseElf(buf: Buffer): ParsedElf {
     }
   }
 
+  // Extract .note.gnu.build-id if present
+  let buildId: string | undefined;
+  const bidSec = sections.find((s) => s.name === '.note.gnu.build-id' && s.size >= 16);
+  if (bidSec && bidSec.offset + bidSec.size <= buf.length) {
+    const namesz = u32(bidSec.offset);
+    const descsz = u32(bidSec.offset + 4);
+    const descOff = bidSec.offset + 12 + Math.ceil(namesz / 4) * 4;
+    if (descsz > 0 && descOff + descsz <= bidSec.offset + bidSec.size) {
+      buildId = buf.subarray(descOff, descOff + descsz).toString('hex');
+    }
+  }
+
   return {
     fileSize: buf.length,
     sha256: createHash('sha256').update(buf).digest('hex'),
+    buildId,
     header,
     programHeaders,
     sections,

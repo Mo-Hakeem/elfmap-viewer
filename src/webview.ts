@@ -159,7 +159,8 @@ function renderSummaryCards() {
     '</div>' +
     '<div class="card"><div class="card-title">File Info</div>' +
       '<div class="card-val mono">' + fmtShort(DATA.fileSize) + '</div>' +
-      '<div class="card-sub mono">SHA-256: ' + esc(DATA.sha256.slice(0, 16)) + '...</div>' +
+      '<div class="card-sub mono">SHA-256: ' + esc(DATA.sha256.slice(0, 16)) + '...' +
+        (DATA.buildId ? '<br>Build ID: ' + esc(DATA.buildId) : '') + '</div>' +
     '</div>' +
   '</div>';
 }

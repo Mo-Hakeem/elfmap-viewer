@@ -66,8 +66,12 @@ class ElfViewProvider implements vscode.CustomReadonlyEditorProvider {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  const provider = new ElfViewProvider();
   context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(ElfViewProvider.viewType, new ElfViewProvider(), {
+    vscode.window.registerCustomEditorProvider(ElfViewProvider.viewType, provider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerCustomEditorProvider('elfviewer.elfOptionView', provider, {
       webviewOptions: { retainContextWhenHidden: true },
     })
   );
