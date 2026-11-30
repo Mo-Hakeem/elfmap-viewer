@@ -61,6 +61,7 @@ export interface ParsedElf {
   fileSize: number;
   sha256: string;
   buildId?: string;
+  armAttributes?: string;
   header: ElfHeaderInfo;
   programHeaders: ProgramHeader[];
   sections: ElfSection[];
@@ -188,7 +189,160 @@ function fmtPhFlags(f: number): string {
   return `${f & 0x4 ? 'R' : '-'}${f & 0x2 ? 'W' : '-'}${f & 0x1 ? 'X' : '-'}`;
 }
 
+function decodeArmAttributes(buf: Buffer, le: boolean): string | undefined {
+  if (buf.length < 16 || buf[0] !== 0x41) return undefined; // 'A' format-version
+  let off = 1;
+  const parts: string[] = [];
+  const readU32 = (p: number) => (le ? buf.readUInt32LE(p) : buf.readUInt32BE(p));
+  const readUleb = (p: number): [number, number] => {
+    let val = 0, shift = 0;
+    while (p < buf.length) {
+      const b = buf[p++];
+      val |= (b & 0x7f) << shift;
+      if ((b & 0x80) === 0) break;
+      shift += 7;
+    }
+    return [val, p];
+  };
+  while (off + 4 <= buf.length) {
+    const secLen = readU32(off);
+    if (secLen < 5 || off + secLen > buf.length) break;
+    const secEnd = off + secLen;
+    let p = off + 4;
+    const vendorEnd = buf.indexOf(0, p);
+    if (vendorEnd === -1 || vendorEnd >= secEnd) break;
+    const vendor = buf.subarray(p, vendorEnd).toString('utf8');
+    p = vendorEnd + 1;
+    if (vendor === 'aeabi') {
+      while (p + 5 <= secEnd) {
+        const subTag = buf[p++];
+        const subLen = readU32(p);
+        p += 4;
+        const subEnd = Math.min(secEnd, p - 5 + subLen);
+        if (subTag === 1) { // Tag_File
+          while (p < subEnd) {
+            const [tag, np] = readUleb(p);
+            p = np;
+            // String tags in ARM EABI: 4=CPU_raw_name, 5=CPU_name, 67=conformance
+            if (tag === 4 || tag === 5 || tag === 67) {
+              const sEnd = buf.indexOf(0, p);
+              if (sEnd === -1 || sEnd >= subEnd) break;
+              const sVal = buf.subarray(p, sEnd).toString('utf8');
+              p = sEnd + 1;
+              if (tag === 5 && sVal) parts.push(sVal);
+            } else {
+              const [val, np2] = readUleb(p);
+              p = np2;
+              if (tag === 28) parts.push(val === 1 ? 'hard-float' : 'soft-float');
+            }
+          }
+        }
+        p = subEnd;
+      }
+    }
+    off = secEnd;
+  }
+  return parts.length ? parts.join(' • ') : undefined;
+}
+
+function parseArArchive(buf: Buffer): ParsedElf {
+  let off = 8; // skip "!<arch>\n"
+  let longNames = '';
+  const sections: ElfSection[] = [];
+  const symbols: ElfSymbol[] = [];
+  let text = 0, rodata = 0, data = 0, bss = 0;
+  let machine = 'Archive';
+  let elfClass: 'ELF32' | 'ELF64' = 'ELF32';
+  let endian: 'little' | 'big' = 'little';
+  let idx = 0;
+
+  while (off + 60 <= buf.length) {
+    const hdr = buf.subarray(off, off + 60);
+    if (hdr[58] !== 0x60 || hdr[59] !== 0x0a) break;
+    let name = hdr.subarray(0, 16).toString('ascii').trim();
+    const size = parseInt(hdr.subarray(48, 58).toString('ascii').trim(), 10) || 0;
+    const dataOff = off + 60;
+    const dataEnd = Math.min(buf.length, dataOff + size);
+    const memberBuf = buf.subarray(dataOff, dataEnd);
+
+    if (name === '//') {
+      longNames = memberBuf.toString('utf8');
+    } else if (name.startsWith('#1/')) {
+      const nLen = parseInt(name.slice(3), 10) || 0;
+      name = memberBuf.subarray(0, nLen).toString('utf8').replace(/\0+$/, '');
+    } else if (name !== '/' && name !== '/SYM64/' && !name.startsWith('__.SYMDEF')) {
+      if (name.startsWith('/')) {
+        const lOff = parseInt(name.slice(1), 10);
+        if (!Number.isNaN(lOff) && lOff < longNames.length) {
+          const end = longNames.indexOf('/\n', lOff);
+          name = (end >= 0 ? longNames.slice(lOff, end) : longNames.slice(lOff)).replace(/\/$/, '');
+        }
+      } else {
+        name = name.replace(/\/$/, '');
+      }
+      sections.push({
+        index: idx++,
+        name,
+        type: 'ARCHIVE_MEMBER',
+        flags: 'AR',
+        rawFlags: 0,
+        rawType: 0,
+        addr: 0,
+        offset: dataOff,
+        size,
+        link: 0,
+        align: 2,
+        entsize: 0,
+      });
+      if (memberBuf.length >= 52 && memberBuf[0] === 0x7f && memberBuf[1] === 0x45 && memberBuf[2] === 0x4c && memberBuf[3] === 0x46) {
+        try {
+          const sub = parseElf(memberBuf);
+          machine = sub.header.machine;
+          elfClass = sub.header.elfClass;
+          endian = sub.header.endian;
+          text += sub.totals.text;
+          rodata += sub.totals.rodata;
+          data += sub.totals.data;
+          bss += sub.totals.bss;
+          for (const sym of sub.symbols) {
+            if (sym.section !== 'UNDEF' && sym.bind !== 'LOCAL') {
+              symbols.push({ ...sym, section: name });
+            }
+          }
+        } catch { /* ignore malformed member */ }
+      }
+    }
+    off = dataOff + size + (size % 2);
+  }
+
+  return {
+    fileSize: buf.length,
+    sha256: createHash('sha256').update(buf).digest('hex'),
+    header: {
+      elfClass,
+      endian,
+      osAbi: 'Unix ar',
+      type: 'Static Archive (.a)',
+      machine,
+      entry: 0,
+      phoff: 0,
+      shoff: 0,
+      flags: 0,
+      phnum: 0,
+      shnum: sections.length,
+    },
+    programHeaders: [],
+    sections,
+    symbols,
+    strings: [],
+    totals: { text, rodata, data, bss, flash: text + rodata + data, ram: data + bss },
+  };
+}
+
 export function parseElf(buf: Buffer): ParsedElf {
+  if (buf.length >= 8 && buf.subarray(0, 8).toString('ascii') === '!<arch>\n') {
+    return parseArArchive(buf);
+  }
   if (buf.length < 52 || buf[0] !== 0x7f || buf[1] !== 0x45 || buf[2] !== 0x4c || buf[3] !== 0x46) {
     throw new Error('Not a valid ELF file (missing 0x7F ELF magic header).');
   }
@@ -435,10 +589,18 @@ export function parseElf(buf: Buffer): ParsedElf {
     }
   }
 
+  // Decode .ARM.attributes if present
+  let armAttributes: string | undefined;
+  const armSec = sections.find((s) => s.name === '.ARM.attributes' && s.size > 0);
+  if (armSec && armSec.offset + armSec.size <= buf.length) {
+    armAttributes = decodeArmAttributes(buf.subarray(armSec.offset, armSec.offset + armSec.size), le);
+  }
+
   return {
     fileSize: buf.length,
     sha256: createHash('sha256').update(buf).digest('hex'),
     buildId,
+    armAttributes,
     header,
     programHeaders,
     sections,

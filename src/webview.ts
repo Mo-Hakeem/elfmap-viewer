@@ -101,6 +101,26 @@ export function getElfWebviewContent(parsed: ParsedElf, fileName: string): strin
     background: var(--vscode-textLink-foreground, #569cd6); vertical-align: middle;
   }
   .muted { color: var(--vscode-descriptionForeground, #888); }
+  .copyable { cursor: pointer; }
+  .copyable:hover { text-decoration: underline; }
+  .delta-up { color: #f48771; font-size: 11px; margin-left: 4px; }
+  .delta-dn { color: #89d185; font-size: 11px; margin-left: 4px; }
+  .right { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+  button {
+    background: var(--vscode-input-background, #3c3c3c);
+    color: var(--vscode-input-foreground, #d4d4d4);
+    border: 1px solid var(--vscode-input-border, #555);
+    padding: 3px 8px; border-radius: 3px; font: inherit; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.15); }
+  #toast {
+    position: fixed; bottom: 18px; right: 18px; padding: 4px 10px;
+    background: var(--vscode-notifications-background, #333);
+    color: var(--vscode-notifications-foreground, #fff);
+    border: 1px solid var(--vscode-focusBorder, #007fd4);
+    border-radius: 3px; font-size: 11px; opacity: 0; pointer-events: none; transition: opacity 0.15s;
+  }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -108,12 +128,20 @@ export function getElfWebviewContent(parsed: ParsedElf, fileName: string): strin
   <span id="title" class="mono"></span>
   <input id="search" type="text" placeholder="Filter sections, symbols, strings...">
   <label><input type="checkbox" id="hideDebug"> Hide debug &amp; empty</label>
+  <span class="right">
+    <button id="diffBtn" type="button">Compare Baseline</button>
+    <button id="expCsvBtn" type="button">Export CSV</button>
+    <button id="expJsonBtn" type="button">Export JSON</button>
+  </span>
 </div>
 <div id="tabs"></div>
 <div id="content"></div>
+<div id="toast"></div>
 
 <script>
+const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 let DATA = ${payload};
+let BASE = null;
 let activeTab = 'sections';
 let symSort = { key: 'value', dir: 1 };
 let secSort = { key: 'index', dir: 1 };
@@ -124,6 +152,19 @@ const searchEl = document.getElementById('search');
 const hideDebugEl = document.getElementById('hideDebug');
 const tabsEl = document.getElementById('tabs');
 const contentEl = document.getElementById('content');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.remove('show'), 1400);
+}
+function fmtDelta(d) {
+  if (!d) return '';
+  const sign = d > 0 ? '+' : '';
+  return '<span class="' + (d > 0 ? 'delta-up' : 'delta-dn') + ' mono">(' + sign + d.toLocaleString() + ' B)</span>';
+}
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -145,23 +186,26 @@ function fmtShort(n) {
 function renderSummaryCards() {
   const h = DATA.header;
   const t = DATA.totals;
+  const bt = BASE ? BASE.totals : null;
   return '<div class="cards">' +
     '<div class="card"><div class="card-title">Target &amp; Entry</div>' +
       '<div class="card-val mono">' + esc(h.machine) + ' (' + esc(h.elfClass) + ')</div>' +
-      '<div class="card-sub mono">' + esc(h.type) + ' &bull; ' + esc(h.endian) + '-endian &bull; entry ' + hex(h.entry) + '</div>' +
+      '<div class="card-sub mono">' + esc(h.type) + ' &bull; ' + esc(h.endian) + '-endian &bull; entry <span class="copyable" data-copy="' + hex(h.entry) + '">' + hex(h.entry) + '</span>' +
+        (DATA.armAttributes ? '<br>' + esc(DATA.armAttributes) : '') + '</div>' +
     '</div>' +
     '<div class="card"><div class="card-title">Flash (ROM)</div>' +
-      '<div class="card-val mono">' + fmtShort(t.flash) + '</div>' +
+      '<div class="card-val mono">' + fmtShort(t.flash) + (bt ? fmtDelta(t.flash - bt.flash) : '') + '</div>' +
       '<div class="card-sub mono">text ' + fmtShort(t.text) + ' + rodata ' + fmtShort(t.rodata) + ' + data ' + fmtShort(t.data) + '</div>' +
     '</div>' +
     '<div class="card"><div class="card-title">RAM</div>' +
-      '<div class="card-val mono">' + fmtShort(t.ram) + '</div>' +
+      '<div class="card-val mono">' + fmtShort(t.ram) + (bt ? fmtDelta(t.ram - bt.ram) : '') + '</div>' +
       '<div class="card-sub mono">data ' + fmtShort(t.data) + ' + bss ' + fmtShort(t.bss) + '</div>' +
     '</div>' +
     '<div class="card"><div class="card-title">File Info</div>' +
       '<div class="card-val mono">' + fmtShort(DATA.fileSize) + '</div>' +
       '<div class="card-sub mono">SHA-256: ' + esc(DATA.sha256.slice(0, 16)) + '...' +
-        (DATA.buildId ? '<br>Build ID: ' + esc(DATA.buildId) : '') + '</div>' +
+        (DATA.buildId ? '<br>Build ID: ' + esc(DATA.buildId) : '') +
+        (BASE ? '<br>Baseline: ' + esc(BASE.fileName) : '') + '</div>' +
     '</div>' +
   '</div>';
 }
@@ -210,16 +254,18 @@ function renderSections(q, hideDebug) {
     '<th>Share</th>' +
     '</tr></thead><tbody>';
 
+  const baseSecMap = BASE ? new Map(BASE.sections.map(x => [x.name, x.size])) : null;
   for (const s of rows) {
     const w = s.size > 0 ? Math.max(2, Math.round((s.size / maxSz) * 100)) : 0;
+    const diff = baseSecMap && baseSecMap.has(s.name) ? fmtDelta(s.size - baseSecMap.get(s.name)) : '';
     html += '<tr>' +
       '<td class="num muted">' + s.index + '</td>' +
-      '<td class="mono sec-name">' + esc(s.name || '(null)') + '</td>' +
+      '<td class="mono sec-name copyable" data-copy="' + esc(s.name) + '">' + esc(s.name || '(null)') + '</td>' +
       '<td class="mono">' + esc(s.type) + '</td>' +
       '<td><span class="pill mono">' + esc(s.flags) + '</span></td>' +
-      '<td class="num mono addr">' + hex(s.addr) + '</td>' +
+      '<td class="num mono addr copyable" data-copy="' + hex(s.addr) + '">' + hex(s.addr) + '</td>' +
       '<td class="num mono muted">' + hex(s.offset) + '</td>' +
-      '<td class="num mono">' + fmtBytes(s.size) + '</td>' +
+      '<td class="num mono">' + fmtBytes(s.size) + diff + '</td>' +
       '<td>' + (w ? '<span class="mini-bar" style="width:' + w + 'px"></span>' : '') + '</td>' +
     '</tr>';
   }
@@ -250,12 +296,12 @@ function renderSymbols(q) {
 
   for (const s of rows.slice(0, 2000)) {
     html += '<tr>' +
-      '<td class="num mono addr">' + hex(s.value) + '</td>' +
+      '<td class="num mono addr copyable" data-copy="' + hex(s.value) + '">' + hex(s.value) + '</td>' +
       '<td class="num mono">' + s.size.toLocaleString() + ' B</td>' +
       '<td class="mono">' + esc(s.type) + '</td>' +
       '<td class="mono muted">' + esc(s.bind) + '</td>' +
       '<td class="mono sec-name">' + esc(s.section) + '</td>' +
-      '<td class="mono"><strong>' + esc(s.name) + '</strong></td>' +
+      '<td class="mono copyable" data-copy="' + esc(s.name) + '"><strong>' + esc(s.name) + '</strong></td>' +
     '</tr>';
   }
   html += '</tbody></table>';
@@ -334,6 +380,26 @@ contentEl.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('click', (e) => {
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    if (vscode) vscode.postMessage({ type: 'copy', text: cp.dataset.copy });
+    showToast('Copied ' + cp.dataset.copy);
+  }
+});
+
+document.getElementById('diffBtn').addEventListener('click', () => {
+  if (vscode) vscode.postMessage({ type: 'pickBaseline' });
+});
+document.getElementById('expCsvBtn').addEventListener('click', () => {
+  const lines = ['Index,Name,Type,Flags,Addr,Offset,Size'];
+  for (const s of DATA.sections) lines.push([s.index, JSON.stringify(s.name), JSON.stringify(s.type), s.flags, hex(s.addr), hex(s.offset), s.size].join(','));
+  if (vscode) vscode.postMessage({ type: 'exportFile', ext: 'csv', content: lines.join('\\n') });
+});
+document.getElementById('expJsonBtn').addEventListener('click', () => {
+  if (vscode) vscode.postMessage({ type: 'exportFile', ext: 'json', content: JSON.stringify(DATA, null, 2) });
+});
+
 searchEl.addEventListener('input', render);
 hideDebugEl.addEventListener('change', render);
 
@@ -341,6 +407,10 @@ window.addEventListener('message', (e) => {
   const msg = e.data;
   if (msg && msg.type === 'update' && msg.payload) {
     DATA = msg.payload;
+    render();
+  } else if (msg && msg.type === 'baseline' && msg.payload) {
+    BASE = msg.payload;
+    showToast('Comparing against ' + BASE.fileName);
     render();
   }
 });
