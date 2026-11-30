@@ -117,6 +117,7 @@ let DATA = ${payload};
 let activeTab = 'sections';
 let symSort = { key: 'value', dir: 1 };
 let secSort = { key: 'index', dir: 1 };
+let summaryCollapsed = false;
 
 const titleEl = document.getElementById('title');
 const searchEl = document.getElementById('search');
@@ -196,7 +197,8 @@ function renderSections(q, hideDebug) {
   const maxSz = rows.reduce((m, r) => Math.max(m, r.size), 1);
   const arrow = (k) => secSort.key === k ? (secSort.dir < 0 ? ' &#9662;' : ' &#9652;') : '';
 
-  let html = renderSummaryCards();
+  let html = '<div style="margin-bottom:8px;"><button id="toggleSummaryBtn" type="button">' + (summaryCollapsed ? '&#9656; ' : '&#9662; ') + 'Summary</button></div>';
+  if (!summaryCollapsed) html += renderSummaryCards();
   html += '<table><thead><tr>' +
     '<th class="sortable num" data-secsort="index">#' + arrow('index') + '</th>' +
     '<th class="sortable" data-secsort="name">Name' + arrow('name') + '</th>' +
@@ -310,6 +312,11 @@ tabsEl.addEventListener('click', (e) => {
 });
 
 contentEl.addEventListener('click', (e) => {
+  if (e.target.closest('#toggleSummaryBtn')) {
+    summaryCollapsed = !summaryCollapsed;
+    render();
+    return;
+  }
   const sh = e.target.closest('th[data-secsort]');
   if (sh) {
     const k = sh.dataset.secsort;
