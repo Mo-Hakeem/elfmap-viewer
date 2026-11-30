@@ -1,5 +1,7 @@
 # ElfMap — ELF Binary Inspector
 
+![ElfMap Preview](https://raw.githubusercontent.com/Mo-Hakeem/elfmap-viewer/main/screenshots/preview.png)
+
 A zero-dependency custom editor for VS Code that inspects **ELF32**, **ELF64** (little & big endian), and **Unix `.a` static archives** without requiring `readelf` or `objdump` on your `PATH`.
 
 ---
