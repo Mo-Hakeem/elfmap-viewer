@@ -74,6 +74,13 @@ export function getElfWebviewContent(parsed: ParsedElf, fileName: string): strin
   .card-title { font-weight: 600; font-size: 11px; color: var(--vscode-descriptionForeground, #999); margin-bottom: 4px; text-transform: uppercase; }
   .card-val { font-size: 16px; font-weight: 600; }
   .card-sub { color: var(--vscode-descriptionForeground, #999); font-size: 11px; margin-top: 4px; word-break: break-all; }
+  .val-flash { color: #569cd6; }
+  .val-ram { color: #b5cea8; }
+  .val-file { color: #dcdcaa; }
+  .sum-text { color: #569cd6; }
+  .sum-rodata { color: #c586c0; }
+  .sum-data { color: #b5cea8; }
+  .sum-bss { color: #d7ba7d; }
   table { width: 100%; border-collapse: collapse; }
   th, td {
     text-align: left; padding: 5px 8px;
@@ -194,15 +201,15 @@ function renderSummaryCards() {
         (DATA.armAttributes ? '<br>' + esc(DATA.armAttributes) : '') + '</div>' +
     '</div>' +
     '<div class="card"><div class="card-title">Flash (ROM)</div>' +
-      '<div class="card-val mono">' + fmtShort(t.flash) + (bt ? fmtDelta(t.flash - bt.flash) : '') + '</div>' +
-      '<div class="card-sub mono">text ' + fmtShort(t.text) + ' + rodata ' + fmtShort(t.rodata) + ' + data ' + fmtShort(t.data) + '</div>' +
+      '<div class="card-val val-flash">' + fmtShort(t.flash) + (bt ? fmtDelta(t.flash - bt.flash) : '') + '</div>' +
+      '<div class="card-sub mono">text <span class="sum-text">' + fmtShort(t.text) + '</span> + rodata <span class="sum-rodata">' + fmtShort(t.rodata) + '</span> + data <span class="sum-data">' + fmtShort(t.data) + '</span></div>' +
     '</div>' +
     '<div class="card"><div class="card-title">RAM</div>' +
-      '<div class="card-val mono">' + fmtShort(t.ram) + (bt ? fmtDelta(t.ram - bt.ram) : '') + '</div>' +
-      '<div class="card-sub mono">data ' + fmtShort(t.data) + ' + bss ' + fmtShort(t.bss) + '</div>' +
+      '<div class="card-val val-ram">' + fmtShort(t.ram) + (bt ? fmtDelta(t.ram - bt.ram) : '') + '</div>' +
+      '<div class="card-sub mono">data <span class="sum-data">' + fmtShort(t.data) + '</span> + bss <span class="sum-bss">' + fmtShort(t.bss) + '</span></div>' +
     '</div>' +
     '<div class="card"><div class="card-title">File Info</div>' +
-      '<div class="card-val mono">' + fmtShort(DATA.fileSize) + '</div>' +
+      '<div class="card-val val-file">' + fmtShort(DATA.fileSize) + '</div>' +
       '<div class="card-sub mono">SHA-256: ' + esc(DATA.sha256.slice(0, 16)) + '...' +
         (DATA.buildId ? '<br>Build ID: ' + esc(DATA.buildId) : '') +
         (BASE ? '<br>Baseline: ' + esc(BASE.fileName) : '') + '</div>' +

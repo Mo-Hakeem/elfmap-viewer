@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="elfmap-viewer" Version="0.3.0" Publisher="MohamedHakeem" />
+    <Identity Language="en-US" Id="elfmap-viewer" Version="0.4.0" Publisher="MohamedHakeem" />
     <DisplayName>ElfMap — ELF Binary Inspector</DisplayName>
     <Description xml:space="preserve">Inspect ELF32/ELF64 firmware binaries (.elf, .axf): ELF header, program headers, sections, symbols, Flash/RAM totals, and strings.</Description>
     <Tags>elf,axf,firmware,embedded,readelf,symbols,sections,arm,risc-v</Tags>
