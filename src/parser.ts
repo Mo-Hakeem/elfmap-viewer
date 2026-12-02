@@ -381,6 +381,22 @@ export function parseElf(buf: Buffer): ParsedElf {
   const eShnum = is64 ? u16(60) : u16(48);
   const eShstrndx = is64 ? u16(62) : u16(50);
 
+  // SHN_XINDEX: real section count / shstrndx live in section header 0
+  let shnum = eShnum;
+  let shstrndx = eShstrndx;
+  const shEnt = eShentsize || (is64 ? 64 : 40);
+  if (eShoff !== 0 && shEnt >= (is64 ? 64 : 40)) {
+    const s0 = eShoff;
+    if (eShnum === 0) {
+      const real = is64 ? u64(s0 + 32) : u32(s0 + 20);
+      if (real > 0 && real < 0x100000) shnum = Number(real);
+    }
+    if (eShstrndx === 0xffff) {
+      const realIdx = is64 ? u32(s0 + 40) : u32(s0 + 24);
+      if (realIdx < shnum) shstrndx = realIdx;
+    }
+  }
+
   const header: ElfHeaderInfo = {
     elfClass: is64 ? 'ELF64' : 'ELF32',
     endian: le ? 'little' : 'big',
@@ -392,7 +408,7 @@ export function parseElf(buf: Buffer): ParsedElf {
     shoff: eShoff,
     flags: eFlags,
     phnum: ePhnum,
-    shnum: eShnum,
+    shnum,
   };
 
   // Program headers
@@ -432,9 +448,9 @@ export function parseElf(buf: Buffer): ParsedElf {
 
   // Section headers
   const rawSections: { nameOff: number; rawType: number; rawFlags: number; addr: number; offset: number; size: number; link: number; align: number; entsize: number }[] = [];
-  for (let i = 0; i < eShnum; i++) {
-    const off = eShoff + i * eShentsize;
-    if (off + eShentsize > buf.length) break;
+  for (let i = 0; i < shnum; i++) {
+    const off = eShoff + i * shEnt;
+    if (off + shEnt > buf.length) break;
     if (is64) {
       rawSections.push({
         nameOff: u32(off),
@@ -462,7 +478,7 @@ export function parseElf(buf: Buffer): ParsedElf {
     }
   }
 
-  const shstr = eShstrndx < rawSections.length ? rawSections[eShstrndx] : undefined;
+  const shstr = shstrndx < rawSections.length ? rawSections[shstrndx] : undefined;
   const sections: ElfSection[] = rawSections.map((s, index) => ({
     index,
     name: shstr ? readCString(buf, shstr.offset + s.nameOff) : '',

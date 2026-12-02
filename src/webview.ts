@@ -281,6 +281,9 @@ function renderSections(q, hideDebug) {
   return html;
 }
 
+let symLimit = 2000;
+let strLimit = 2000;
+
 function renderSymbols(q) {
   const rows = DATA.symbols
     .filter(s => !q || s.name.toLowerCase().includes(q) || s.section.toLowerCase().includes(q) || s.type.toLowerCase().includes(q))
@@ -292,7 +295,7 @@ function renderSymbols(q) {
     });
   const arrow = (k) => symSort.key === k ? (symSort.dir < 0 ? ' &#9662;' : ' &#9652;') : '';
 
-  let html = '<div class="muted" style="margin-bottom:6px;">Showing ' + Math.min(rows.length, 2000).toLocaleString() + ' of ' + rows.length.toLocaleString() + ' symbols</div>';
+  let html = '<div class="muted" style="margin-bottom:6px;">Showing ' + Math.min(rows.length, symLimit).toLocaleString() + ' of ' + rows.length.toLocaleString() + ' symbols</div>';
   html += '<table><thead><tr>' +
     '<th class="sortable num" data-symsort="value">Address' + arrow('value') + '</th>' +
     '<th class="sortable num" data-symsort="size">Size' + arrow('size') + '</th>' +
@@ -302,7 +305,7 @@ function renderSymbols(q) {
     '<th class="sortable" data-symsort="name">Name' + arrow('name') + '</th>' +
     '</tr></thead><tbody>';
 
-  for (const s of rows.slice(0, 2000)) {
+  for (const s of rows.slice(0, symLimit)) {
     html += '<tr>' +
       '<td class="num mono addr copyable" data-copy="' + hex(s.value) + '">' + hex(s.value) + '</td>' +
       '<td class="num mono">' + s.size.toLocaleString() + ' B</td>' +
@@ -313,6 +316,7 @@ function renderSymbols(q) {
     '</tr>';
   }
   html += '</tbody></table>';
+  if (rows.length > symLimit) html += '<div style="margin-top:8px;"><button type="button" id="symMore">Show more (' + (rows.length - symLimit).toLocaleString() + ' remaining)</button></div>';
   return html;
 }
 
@@ -338,12 +342,13 @@ function renderPhdrs(q) {
 
 function renderStrings(q) {
   const rows = DATA.strings.filter(s => !q || s.value.toLowerCase().includes(q) || s.section.toLowerCase().includes(q));
-  let html = '<div class="muted" style="margin-bottom:6px;">Showing ' + Math.min(rows.length, 2000).toLocaleString() + ' of ' + rows.length.toLocaleString() + ' strings</div>';
+  let html = '<div class="muted" style="margin-bottom:6px;">Showing ' + Math.min(rows.length, strLimit).toLocaleString() + ' of ' + rows.length.toLocaleString() + ' strings</div>';
   html += '<table><thead><tr><th class="num">Address</th><th>Section</th><th>String</th></tr></thead><tbody>';
-  for (const s of rows.slice(0, 2000)) {
+  for (const s of rows.slice(0, strLimit)) {
     html += '<tr><td class="num mono addr">' + hex(s.addr) + '</td><td class="mono sec-name">' + esc(s.section) + '</td><td class="mono" style="word-break:break-all;">' + esc(s.value) + '</td></tr>';
   }
   html += '</tbody></table>';
+  if (rows.length > strLimit) html += '<div style="margin-top:8px;"><button type="button" id="strMore">Show more (' + (rows.length - strLimit).toLocaleString() + ' remaining)</button></div>';
   return html;
 }
 
@@ -356,6 +361,10 @@ function render() {
   else if (activeTab === 'symbols') contentEl.innerHTML = renderSymbols(q);
   else if (activeTab === 'phdrs') contentEl.innerHTML = renderPhdrs(q);
   else contentEl.innerHTML = renderStrings(q);
+  const symMore = contentEl.querySelector('#symMore');
+  if (symMore) symMore.onclick = () => { symLimit += 2000; render(); };
+  const strMore = contentEl.querySelector('#strMore');
+  if (strMore) strMore.onclick = () => { strLimit += 2000; render(); };
 }
 
 tabsEl.addEventListener('click', (e) => {
