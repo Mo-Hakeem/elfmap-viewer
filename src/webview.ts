@@ -1,6 +1,6 @@
 import { ParsedElf } from './parser';
 
-export function getElfWebviewContent(parsed: ParsedElf, fileName: string): string {
+export function getElfWebviewContent(parsed: ParsedElf & { ldRegions?: Record<string, { origin: number; length: number }> }, fileName: string): string {
   const payload = JSON.stringify({ fileName, ...parsed }).replace(/<\//g, '<\\/');
 
   return `<!DOCTYPE html>
@@ -238,6 +238,26 @@ function renderTabs() {
   ).join('');
 }
 
+function ldBudgetHtml() {
+  const regs = DATA.ldRegions;
+  if (!regs) return '';
+  const rows = Object.entries(regs).map(([name, r]) => {
+    let used = 0;
+    for (const s of DATA.sections) {
+      if (s.size > 0 && s.addr >= r.origin && s.addr < r.origin + r.length) used += s.size;
+    }
+    const pct = r.length > 0 ? Math.min(100, used / r.length * 100) : 0;
+    const cls = pct > 90 ? 'bar-crit' : pct > 75 ? 'bar-warn' : 'bar-ok';
+    return '<tr><td class="mono sec-name">' + esc(name) + '</td>' +
+      '<td class="num mono muted">' + hex(r.origin) + '</td>' +
+      '<td class="num mono">' + fmtBytes(r.length) + '</td>' +
+      '<td class="num mono">' + fmtBytes(used) + ' (' + pct.toFixed(1) + '%)</td>' +
+      '<td><span class="mini-bar" style="width:' + Math.max(2, pct) + 'px;background:' + (cls === 'bar-crit' ? '#f48771' : cls === 'bar-warn' ? '#dcdcaa' : '#4ec9b0') + ';"></span></td></tr>';
+  }).join('');
+  return '<div class="card" style="margin-bottom:10px;"><div class="card-title">LD Memory Budget (' + Object.keys(regs).length + ' regions)</div>' +
+    '<table style="margin-top:6px;"><thead><tr><th>Region</th><th class="num">Origin</th><th class="num">Length</th><th class="num">Used</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
 function renderSections(q, hideDebug) {
   const rows = DATA.sections
     .filter(s => {
@@ -257,6 +277,7 @@ function renderSections(q, hideDebug) {
 
   let html = '<div style="margin-bottom:8px;"><button id="toggleSummaryBtn" type="button">' + (summaryCollapsed ? '&#9656; ' : '&#9662; ') + 'Summary</button></div>';
   if (!summaryCollapsed) html += renderSummaryCards();
+  html += ldBudgetHtml();
   html += '<table><thead><tr>' +
     '<th class="sortable num" data-secsort="index">#' + arrow('index') + '</th>' +
     '<th class="sortable" data-secsort="name">Name' + arrow('name') + '</th>' +

@@ -48,6 +48,10 @@
         ],
         "priority": "option"
       }
+    ],
+    "commands": [
+      { "command": "elfmap.setLdScript", "title": "Set Linker Script for Memory Budget" },
+      { "command": "elfmap.clearLdScript", "title": "Clear Linker Script Budget" }
     ]
   },
   "scripts": {

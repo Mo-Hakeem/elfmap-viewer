@@ -6,6 +6,36 @@ import { getElfWebviewContent } from './webview';
 class ElfViewProvider implements vscode.CustomReadonlyEditorProvider {
   public static readonly viewType = 'elfviewer.elfView';
 
+  constructor(private context: vscode.ExtensionContext) {}
+
+  private async loadLdRegions(): Promise<Record<string, { origin: number; length: number }> | undefined> {
+    const lp = this.context.workspaceState.get<string>('elfmap.ldScript');
+    if (!lp) return undefined;
+    try {
+      const raw = await vscode.workspace.fs.readFile(vscode.Uri.file(lp));
+      const text = Buffer.from(raw).toString('utf8');
+      const evalSize = (raw: string): number | undefined => {
+        const m = /^\s*(0x[0-9a-fA-F]+|0b[01]+|\d+(?:\.\d+)?)\s*([KkMmGg])?\s*$/.exec(raw);
+        if (!m) return undefined;
+        const base = m[1].toLowerCase().startsWith('0x') ? parseInt(m[1], 16) : m[1].toLowerCase().startsWith('0b') ? parseInt(m[1].slice(2), 2) : parseFloat(m[1]);
+        const mult = m[2] ? ({ k: 1024, m: 1048576, g: 1073741824 }[m[2].toLowerCase()] ?? 1) : 1;
+        return Number.isFinite(base) ? base * mult : undefined;
+      };
+      const regions: Record<string, { origin: number; length: number }> = {};
+      for (const line of text.split(/\r?\n/)) {
+        const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*:\s*ORIGIN\s*=\s*([^,]+),\s*LENGTH\s*=\s*([^\s}]+)/i.exec(line);
+        if (m) {
+          const origin = evalSize(m[2]);
+          const length = evalSize(m[3]);
+          if (origin !== undefined && length !== undefined) regions[m[1]] = { origin, length };
+        }
+      }
+      return Object.keys(regions).length ? regions : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   public openCustomDocument(
     uri: vscode.Uri,
     _openContext: vscode.CustomDocumentOpenContext,
@@ -29,13 +59,14 @@ class ElfViewProvider implements vscode.CustomReadonlyEditorProvider {
       try {
         const bytes = await vscode.workspace.fs.readFile(document.uri);
         const parsed = parseElf(Buffer.from(bytes));
+        const ldRegions = await this.loadLdRegions();
         if (!initialized) {
           initialized = true;
-          webviewPanel.webview.html = getElfWebviewContent(parsed, baseName);
+          webviewPanel.webview.html = getElfWebviewContent({ ...parsed, ldRegions }, baseName);
         } else {
           void webviewPanel.webview.postMessage({
             type: 'update',
-            payload: { fileName: baseName, ...parsed },
+            payload: { fileName: baseName, ...parsed, ldRegions },
           });
         }
       } catch (err) {
@@ -101,13 +132,24 @@ class ElfViewProvider implements vscode.CustomReadonlyEditorProvider {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const provider = new ElfViewProvider();
+  const provider = new ElfViewProvider(context);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(ElfViewProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.window.registerCustomEditorProvider('elfviewer.elfOptionView', provider, {
       webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.commands.registerCommand('elfmap.setLdScript', async () => {
+      const uris = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Linker scripts': ['ld', 'lds', 'ldscript', 'sct', 'icf', 'ld.S', 'ld.s'] } });
+      if (uris && uris[0]) {
+        await context.workspaceState.update('elfmap.ldScript', uris[0].fsPath);
+        vscode.window.showInformationMessage('ElfMap linker script set: ' + uris[0].fsPath);
+      }
+    }),
+    vscode.commands.registerCommand('elfmap.clearLdScript', async () => {
+      await context.workspaceState.update('elfmap.ldScript', undefined);
+      vscode.window.showInformationMessage('ElfMap linker script cleared.');
     })
   );
 }
