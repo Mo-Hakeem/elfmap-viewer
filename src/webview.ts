@@ -244,6 +244,7 @@ function ldBudgetHtml() {
   const rows = Object.entries(regs).map(([name, r]) => {
     let used = 0;
     for (const s of DATA.sections) {
+      if ((s.rawFlags & 0x2) === 0) continue; // SHF_ALLOC only
       if (s.size > 0 && s.addr >= r.origin && s.addr < r.origin + r.length) used += s.size;
     }
     const pct = r.length > 0 ? Math.min(100, used / r.length * 100) : 0;

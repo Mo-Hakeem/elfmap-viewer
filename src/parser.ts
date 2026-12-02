@@ -221,6 +221,7 @@ function decodeArmAttributes(buf: Buffer, le: boolean): string | undefined {
         const subTag = buf[p++];
         const subLen = readU32(p);
         p += 4;
+        if (subLen < 5) break;
         const subEnd = Math.min(secEnd, p - 5 + subLen);
         if (subTag === 1) { // Tag_File
           while (p < subEnd) {
@@ -264,7 +265,7 @@ function parseArArchive(buf: Buffer): ParsedElf {
     const hdr = buf.subarray(off, off + 60);
     if (hdr[58] !== 0x60 || hdr[59] !== 0x0a) break;
     let name = hdr.subarray(0, 16).toString('ascii').trim();
-    const size = parseInt(hdr.subarray(48, 58).toString('ascii').trim(), 10) || 0;
+    const size = Math.max(0, parseInt(hdr.subarray(48, 58).toString('ascii').trim(), 10) || 0);
     const dataOff = off + 60;
     const dataEnd = Math.min(buf.length, dataOff + size);
     const memberBuf = buf.subarray(dataOff, dataEnd);
