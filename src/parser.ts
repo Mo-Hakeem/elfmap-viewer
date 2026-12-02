@@ -264,12 +264,14 @@ function parseArArchive(buf: Buffer): ParsedElf {
     const dataOff = off + 60;
     const dataEnd = Math.min(buf.length, dataOff + size);
     const memberBuf = buf.subarray(dataOff, dataEnd);
+    let elfMemberBuf = memberBuf;
 
     if (name === '//') {
       longNames = memberBuf.toString('utf8');
     } else if (name.startsWith('#1/')) {
       const nLen = parseInt(name.slice(3), 10) || 0;
       name = memberBuf.subarray(0, nLen).toString('utf8').replace(/\0+$/, '');
+      elfMemberBuf = memberBuf.subarray(nLen);
     } else if (name !== '/' && name !== '/SYM64/' && !name.startsWith('__.SYMDEF')) {
       if (name.startsWith('/')) {
         const lOff = parseInt(name.slice(1), 10);
@@ -294,9 +296,9 @@ function parseArArchive(buf: Buffer): ParsedElf {
         align: 2,
         entsize: 0,
       });
-      if (memberBuf.length >= 52 && memberBuf[0] === 0x7f && memberBuf[1] === 0x45 && memberBuf[2] === 0x4c && memberBuf[3] === 0x46) {
+      if (elfMemberBuf.length >= 52 && elfMemberBuf[0] === 0x7f && elfMemberBuf[1] === 0x45 && elfMemberBuf[2] === 0x4c && elfMemberBuf[3] === 0x46) {
         try {
-          const sub = parseElf(memberBuf);
+          const sub = parseElf(elfMemberBuf);
           machine = sub.header.machine;
           elfClass = sub.header.elfClass;
           endian = sub.header.endian;
