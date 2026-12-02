@@ -195,6 +195,8 @@ function renderSummaryCards() {
   const h = DATA.header;
   const t = DATA.totals;
   const bt = BASE ? BASE.totals : null;
+  const dbgSecs = DATA.sections.filter(s => /^\.z?debug_/.test(s.name)).sort((a, b) => b.size - a.size);
+  const dbgTotal = dbgSecs.reduce((a, s) => a + s.size, 0);
   return '<div class="cards">' +
     '<div class="card"><div class="card-title">Target &amp; Entry</div>' +
       '<div class="card-val mono">' + esc(h.machine) + ' (' + esc(h.elfClass) + ')</div>' +
@@ -208,6 +210,10 @@ function renderSummaryCards() {
     '<div class="card"><div class="card-title">RAM</div>' +
       '<div class="card-val val-ram">' + fmtShort(t.ram) + (bt ? fmtDelta(t.ram - bt.ram) : '') + '</div>' +
       '<div class="card-sub mono">data <span class="sum-data">' + fmtShort(t.data) + '</span> + bss <span class="sum-bss">' + fmtShort(t.bss) + '</span></div>' +
+    '</div>' +
+    '<div class="card"><div class="card-title">Debug Info</div>' +
+      '<div class="card-val" style="color:#f48771;">' + fmtShort(dbgTotal) + '</div>' +
+      '<div class="card-sub mono">' + (dbgSecs.slice(0, 3).map(s => esc(s.name) + ' ' + fmtShort(s.size)).join('<br>') || 'none') + '</div>' +
     '</div>' +
     '<div class="card"><div class="card-title">File Info</div>' +
       '<div class="card-val val-file">' + fmtShort(DATA.fileSize) + '</div>' +
