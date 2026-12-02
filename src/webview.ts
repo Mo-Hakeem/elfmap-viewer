@@ -335,6 +335,20 @@ function renderSymbols(q) {
         '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;">' + list('Added', added, '#3fb950') + list('Removed', removed, '#f85149') + '</div></div>';
     }
   }
+  if (BASE && DATA.archiveMembers && BASE.archiveMembers) {
+    const curM = new Set(DATA.archiveMembers);
+    const baseM = new Set(BASE.archiveMembers);
+    const mAdded = [...curM].filter(n => !baseM.has(n));
+    const mRemoved = [...baseM].filter(n => !curM.has(n));
+    if (mAdded.length || mRemoved.length) {
+      html += '<div class="card" style="margin-top:10px;"><div class="card-title">Archive member diff vs ' + esc(BASE.fileName) + '</div><div class="muted">+' + mAdded.length + ' added, -' + mRemoved.length + ' removed</div>' +
+        '<div class="mono" style="margin-top:4px;font-size:11px;">' +
+        (mAdded.length ? '<span style="color:#3fb950;">+' + esc(mAdded.slice(0, 20).join(', ')) + (mAdded.length > 20 ? '…' : '') + '</span>' : '') +
+        (mAdded.length && mRemoved.length ? ' &nbsp;|&nbsp; ' : '') +
+        (mRemoved.length ? '<span style="color:#f85149;">-' + esc(mRemoved.slice(0, 20).join(', ')) + (mRemoved.length > 20 ? '…' : '') + '</span>' : '') +
+        '</div></div>';
+    }
+  }
   return html;
 }
 

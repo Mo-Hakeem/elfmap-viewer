@@ -67,6 +67,7 @@ export interface ParsedElf {
   sections: ElfSection[];
   symbols: ElfSymbol[];
   strings: ElfStringItem[];
+  archiveMembers?: string[];
   totals: {
     text: number;
     rodata: number;
@@ -250,6 +251,7 @@ function parseArArchive(buf: Buffer): ParsedElf {
   let longNames = '';
   const sections: ElfSection[] = [];
   const symbols: ElfSymbol[] = [];
+  const members: string[] = [];
   let text = 0, rodata = 0, data = 0, bss = 0;
   let machine = 'Archive';
   let elfClass: 'ELF32' | 'ELF64' = 'ELF32';
@@ -299,6 +301,7 @@ function parseArArchive(buf: Buffer): ParsedElf {
       if (elfMemberBuf.length >= 52 && elfMemberBuf[0] === 0x7f && elfMemberBuf[1] === 0x45 && elfMemberBuf[2] === 0x4c && elfMemberBuf[3] === 0x46) {
         try {
           const sub = parseElf(elfMemberBuf);
+          members.push(name || '(unnamed)');
           machine = sub.header.machine;
           elfClass = sub.header.elfClass;
           endian = sub.header.endian;
@@ -337,6 +340,7 @@ function parseArArchive(buf: Buffer): ParsedElf {
     sections,
     symbols,
     strings: [],
+    archiveMembers: members.length ? members : undefined,
     totals: { text, rodata, data, bss, flash: text + rodata + data, ram: data + bss },
   };
 }
