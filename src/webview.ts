@@ -317,6 +317,18 @@ function renderSymbols(q) {
   }
   html += '</tbody></table>';
   if (rows.length > symLimit) html += '<div style="margin-top:8px;"><button type="button" id="symMore">Show more (' + (rows.length - symLimit).toLocaleString() + ' remaining)</button></div>';
+  if (BASE && BASE.symbols) {
+    const cur = new Set(DATA.symbols.map(s => s.name));
+    const base = new Set(BASE.symbols.map(s => s.name));
+    const added = [...cur].filter(n => !base.has(n));
+    const removed = [...base].filter(n => !cur.has(n));
+    if (added.length || removed.length) {
+      const list = (title, items, color) => '<div style="min-width:200px;"><div class="card-title">' + title + '</div><ul style="margin:4px 0;padding-left:18px;max-height:160px;overflow:auto;">' +
+        items.slice(0, 50).map(n => '<li class="mono" style="color:' + color + ';font-size:11px;">' + esc(n) + '</li>').join('') + '</ul></div>';
+      html += '<div class="card" style="margin-top:10px;"><div class="card-title">Symbol diff vs ' + esc(BASE.fileName) + '</div><div class="muted">+' + added.length.toLocaleString() + ' added, -' + removed.length.toLocaleString() + ' removed</div>' +
+        '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;">' + list('Added', added, '#3fb950') + list('Removed', removed, '#f85149') + '</div></div>';
+    }
+  }
   return html;
 }
 
