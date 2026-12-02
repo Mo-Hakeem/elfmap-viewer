@@ -400,8 +400,20 @@ document.getElementById('diffBtn').addEventListener('click', () => {
   if (vscode) vscode.postMessage({ type: 'pickBaseline' });
 });
 document.getElementById('expCsvBtn').addEventListener('click', () => {
-  const lines = ['Index,Name,Type,Flags,Addr,Offset,Size'];
-  for (const s of DATA.sections) lines.push([s.index, JSON.stringify(s.name), JSON.stringify(s.type), s.flags, hex(s.addr), hex(s.offset), s.size].join(','));
+  let lines = [];
+  if (activeTab === 'symbols') {
+    lines = ['Name,Value,Size,Type,Bind,Visibility,Section'];
+    for (const s of DATA.symbols) lines.push([JSON.stringify(s.name), hex(s.value), s.size, s.type, s.bind, s.visibility, JSON.stringify(s.section)].join(','));
+  } else if (activeTab === 'phdrs') {
+    lines = ['Index,Type,Flags,Offset,Vaddr,Paddr,Filesz,Memsz,Align'];
+    for (const p of DATA.programHeaders) lines.push([p.index, p.type, p.flags, hex(p.offset), hex(p.vaddr), hex(p.paddr), p.filesz, p.memsz, p.align].join(','));
+  } else if (activeTab === 'strings') {
+    lines = ['Addr,Section,Value'];
+    for (const s of DATA.strings) lines.push([hex(s.addr), JSON.stringify(s.section), JSON.stringify(s.value)].join(','));
+  } else {
+    lines = ['Index,Name,Type,Flags,Addr,Offset,Size'];
+    for (const s of DATA.sections) lines.push([s.index, JSON.stringify(s.name), JSON.stringify(s.type), s.flags, hex(s.addr), hex(s.offset), s.size].join(','));
+  }
   if (vscode) vscode.postMessage({ type: 'exportFile', ext: 'csv', content: lines.join('\\n') });
 });
 document.getElementById('expJsonBtn').addEventListener('click', () => {

@@ -41,7 +41,7 @@ class ElfViewProvider implements vscode.CustomReadonlyEditorProvider {
       } catch (err) {
         initialized = false;
         webviewPanel.webview.html = `<!DOCTYPE html><body style="font-family:sans-serif;padding:16px;color:#f48771">
-          Failed to parse ELF file: ${String(err)}</body>`;
+          Failed to parse ELF file: ${String(err).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</body>`;
       }
     };
 
