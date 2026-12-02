@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { demangle } from './demangle';
 
 export interface ElfHeaderInfo {
   elfClass: 'ELF32' | 'ELF64';
@@ -43,6 +44,7 @@ export interface ElfSection {
 
 export interface ElfSymbol {
   name: string;
+  rawName?: string;
   value: number;
   size: number;
   type: string;
@@ -550,8 +552,10 @@ export function parseElf(buf: Buffer): ParsedElf {
         stShndx === 0xfff1 ? 'ABS' :
         stShndx === 0xfff2 ? 'COMMON' :
         stShndx < sections.length ? sections[stShndx].name : `0x${stShndx.toString(16)}`;
+      const dem = demangle(name);
       symbols.push({
-        name,
+        name: dem,
+        rawName: dem !== name ? name : undefined,
         value: stValue,
         size: stSize,
         type: STT_TYPE[symType] ?? `${symType}`,
